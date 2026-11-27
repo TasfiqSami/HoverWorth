@@ -1,0 +1,45 @@
+name: Build and release
+
+on:
+  push:
+    branches: [ master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build
+        run: mvn -B -ntp clean package
+
+      - name: Read version
+        id: meta
+        run: echo "version=$(mvn -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="v${VERSION}"
+          JAR="HoverWorth-${VERSION}-paper-26.3.jar"
+          cp "target/HoverWorth-${VERSION}.jar" "$JAR"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$JAR" --clobber
+          else
+            gh release create "$TAG" "$JAR" \
+              --target "${{ github.sha }}" \
+              --title "HoverWorth ${VERSION} (Paper 26.3)" \
+              --notes "Paper 26.3 build. Requires Java 25 and the PacketEvents plugin (2.14.0 or newer)."
+          fi

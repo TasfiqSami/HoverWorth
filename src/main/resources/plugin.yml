@@ -1,7 +1,7 @@
 name: HoverWorth
-version: '1.4'
+version: '1.5'
 main: com.jolly.hoverworth.HoverWorth
-api-version: '1.21'
+api-version: '26.3'
 authors: [ Jolly ]
 folia-supported: true
 depend: [packetevents]
