@@ -1,10 +1,11 @@
 name: HoverWorth
-version: '1.5'
+version: '1.5.1'
 main: com.jolly.hoverworth.HoverWorth
 api-version: '26.3'
 authors: [ Jolly ]
 folia-supported: true
 depend: [packetevents]
+softdepend: [EconomyShopGUI, EconomyShopGUI-Premium]
 commands:
   hwreload:
     usage: /hwreload

@@ -62,9 +62,7 @@ public class WindowListener implements PacketListener, Listener {
                 if (packetItem == null || packetItem.isEmpty()) continue;
 
                 Material mat = SpigotConversionUtil.toBukkitItemMaterial(packetItem.getType());
-                if (plugin.getEconomyShopGUI() == null) return;
-                Map<Material, List<EconomyShopGUI.ESGUIItem>> esgui = plugin.getEconomyShopGUI().esguiWorths;
-                if (esgui == null || !esgui.containsKey(mat)) continue;
+                if (!hasWorthEntry(mat)) continue;
 
                 items.set(i, addLore(packetItem));
             }
@@ -80,11 +78,9 @@ public class WindowListener implements PacketListener, Listener {
 
             ItemStack packetItem = wrapper.getItem();
             if (packetItem == null || packetItem.isEmpty()) return;
-            if (plugin.getEconomyShopGUI() == null) return;
 
             Material mat = SpigotConversionUtil.toBukkitItemMaterial(packetItem.getType());
-            Map<Material, List<EconomyShopGUI.ESGUIItem>> esgui = plugin.getEconomyShopGUI().esguiWorths;
-            if (esgui == null || !esgui.containsKey(mat)) return;
+            if (!hasWorthEntry(mat)) return;
 
             wrapper.setItem(addLore(packetItem));
 
@@ -94,6 +90,14 @@ public class WindowListener implements PacketListener, Listener {
                 fixingInventory.set(false);
             }
         }
+    }
+
+    /** True if the material has a worth from the shop integration or from worth.yml. */
+    private boolean hasWorthEntry(Material mat) {
+        EconomyShopGUI esgui = plugin.getEconomyShopGUI();
+        if (esgui != null && esgui.esguiWorths != null && esgui.esguiWorths.containsKey(mat)) return true;
+
+        return plugin.getWorthFile() != null && plugin.getWorthFile().get().contains(mat.name());
     }
 
     public void fixInventory(Player player) {

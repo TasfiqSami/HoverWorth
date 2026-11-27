@@ -9,6 +9,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 
 import java.io.File;
@@ -25,7 +26,14 @@ public class EconomyShopGUI {
     }
 
     public void loadESGUI() {
-        File shopFolder = new File(Bukkit.getPluginManager().getPlugin("EconomyShopGUI").getDataFolder(), "shops");
+        Plugin shopPlugin = Bukkit.getPluginManager().getPlugin("EconomyShopGUI-Premium");
+        if (shopPlugin == null) shopPlugin = Bukkit.getPluginManager().getPlugin("EconomyShopGUI");
+        if (shopPlugin == null) {
+            plugin.getLogger().warning("EconomyShopGUI integration is on, but EconomyShopGUI was not found.");
+            return;
+        }
+
+        File shopFolder = new File(shopPlugin.getDataFolder(), "shops");
         if (!shopFolder.exists()) return;
 
         for (File file : Objects.requireNonNull(shopFolder.listFiles((dir, name) -> name.endsWith(".yml")))) {
