@@ -34,6 +34,14 @@ settings:
   lore-message: "<gradient:#FFD86B:#FF9A3C>✦ Worth</gradient> <#6B7089>»</#6B7089> <#6EF3C5>{currency-symbol}{worth}</#6EF3C5> <#6B7089>per piece</#6B7089>"
 ```
 
+Every item gets one of three lines:
+
+| Line | When | Setting |
+| --- | --- | --- |
+| `✦ Worth » $40 per piece` | the item can be sold | `lore-message` |
+| `✦ Worth » $120 buy price` | the shop sells it but does not buy it back | `lore-buy-message` |
+| `✦ Worth » Not sellable` | no price anywhere | `lore-unpriced-message`, hide with `show-unpriced: false` |
+
 Placeholders: `{currency-symbol}` and `{worth}`. `settings.number-format` controls how the number is written (`#,##0.##` gives `1,250` or `2.5`).
 
 All command messages live in `messages.yml` with the same format.
@@ -42,7 +50,7 @@ All command messages live in `messages.yml` with the same format.
 
 | Command | Permission | |
 | --- | --- | --- |
-| `/hoverworth reload` (or `/hwreload`) | `hoverworth.reload` | Reloads config, worth.yml, messages and shop prices |
+| `/hoverworth reload` (or `/hw reload`, `/hwreload`) | `hoverworth.reload` | Reloads config, worth.yml, messages and shop prices |
 | `/hoverworth info` | `hoverworth.reload` | Shows the version and how many prices are loaded |
 
 ## Building

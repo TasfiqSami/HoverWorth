@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * Single place that answers "what is this item worth?".
- * Shop prices (EconomyShopGUI) win; worth.yml is the fallback and also supplies descriptions.
+ * Order: shop sell price, then worth.yml, then the shop buy price (for items that cannot be sold).
  * Both sources are immutable snapshots, so this is safe to call from the netty and main threads.
  */
 public final class WorthService {
@@ -48,20 +48,21 @@ public final class WorthService {
         this.manual = Collections.unmodifiableMap(map);
     }
 
-    /** True if this material can have a worth (from the shop or worth.yml). */
+    /** True if this material can have a price (from the shop or worth.yml). */
     public boolean hasEntry(Material material) {
         EconomyShopGUI current = shop;
         return manual.containsKey(material) || (current != null && current.has(material));
     }
 
-    public Double lookup(Material material, ItemMeta meta) {
+    public Price lookup(Material material, ItemMeta meta) {
         EconomyShopGUI current = shop;
-        if (current != null) {
-            Double price = current.sellPrice(material, meta);
-            if (price != null) return price;
-        }
+        Price shopPrice = current != null ? current.price(material, meta) : null;
+        if (shopPrice != null && shopPrice.kind() == Price.Kind.SELL) return shopPrice;
+
         Entry entry = manual.get(material);
-        return entry != null ? entry.worth() : null;
+        if (entry != null) return new Price(entry.worth(), Price.Kind.SELL);
+
+        return shopPrice; // buy price, or null
     }
 
     public String description(Material material) {

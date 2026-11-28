@@ -12,6 +12,7 @@ commands:
   hoverworth:
     description: HoverWorth admin command
     usage: /<command> [reload|info]
+    aliases: [hw]
   hwreload:
     description: Reload HoverWorth (same as /hoverworth reload)
     usage: /<command>

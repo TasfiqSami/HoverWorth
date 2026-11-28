@@ -1,17 +1,26 @@
 # HoverWorth configuration
 # Texts use MiniMessage: https://docs.advntr.dev/minimessage/format.html
 # Hex colours (<#RRGGBB>) and gradients (<gradient:#start:#end>) work everywhere.
-config-version: 2
+config-version: 3
 
-# Logs extra information while the plugin works.
+# Logs extra information while the plugin works (including how many prices each shop file gave).
 debug: false
 
 settings:
   currency-symbol: "$"
 
-  # The line shown under the item name.
+  # The line shown under the item name when the item can be sold.
   # Placeholders: {currency-symbol}, {worth}
   lore-message: "<gradient:#FFD86B:#FF9A3C>✦ Worth</gradient> <#6B7089>»</#6B7089> <#6EF3C5>{currency-symbol}{worth}</#6EF3C5> <#6B7089>per piece</#6B7089>"
+
+  # Shown when the item cannot be sold but the shop sells it (the buy price is used).
+  lore-buy-message: "<gradient:#FFD86B:#FF9A3C>✦ Worth</gradient> <#6B7089>»</#6B7089> <#8FB8FF>{currency-symbol}{worth}</#8FB8FF> <#6B7089>buy price</#6B7089>"
+
+  # Shown on every other item, so every item and block has a line.
+  lore-unpriced-message: "<gradient:#FFD86B:#FF9A3C>✦ Worth</gradient> <#6B7089>»</#6B7089> <#FF8FA3>Not sellable</#FF8FA3>"
+
+  # Set to false to show nothing on items that have no price.
+  show-unpriced: true
 
   # How numbers are written. "#,##0.##" gives 1,250 or 2.5. Use "#,##0.00" for always two decimals.
   number-format: "#,##0.##"

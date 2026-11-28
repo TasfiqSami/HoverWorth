@@ -1,6 +1,7 @@
 package com.jolly.hoverworth.integrations;
 
 import com.jolly.hoverworth.HoverWorth;
+import com.jolly.hoverworth.Price;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -14,23 +15,26 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionType;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
- * Reads sell prices from EconomyShopGUI / EconomyShopGUI-Premium shop files.
+ * Reads prices from EconomyShopGUI / EconomyShopGUI-Premium shop files (including sub folders).
  * The result is an immutable snapshot, so it is safe to read from any thread.
  */
 public final class EconomyShopGUI {
     private static final String[] PLUGIN_NAMES = {"EconomyShopGUI-Premium", "EconomyShopGUI"};
 
-    public record ESGUIItem(Material material, double sell, Map<String, Integer> enchantments,
+    public record ESGUIItem(Material material, double sell, double buy, Map<String, Integer> enchantments,
                             int ominousStrength, List<String> potionTypes) {
         int specificity() {
             return enchantments.size() * 2 + (potionTypes.isEmpty() ? 0 : 1) + (ominousStrength > 0 ? 1 : 0);
@@ -57,27 +61,32 @@ public final class EconomyShopGUI {
             return false;
         }
 
-        File folder = new File(shop.getDataFolder(), "shops");
-        File[] files = folder.listFiles((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".yml"));
-        if (files == null || files.length == 0) {
-            plugin.getLogger().warning("No shop files found in " + folder.getPath());
+        List<Path> files = new ArrayList<>();
+        Path shopsFolder = new File(shop.getDataFolder(), "shops").toPath();
+        if (Files.isDirectory(shopsFolder)) {
+            try (Stream<Path> walk = Files.walk(shopsFolder)) {
+                walk.filter(Files::isRegularFile).filter(EconomyShopGUI::isYaml).sorted().forEach(files::add);
+            } catch (IOException e) {
+                plugin.getLogger().warning("Could not read " + shopsFolder + ": " + e.getMessage());
+            }
+        }
+        Path legacy = new File(shop.getDataFolder(), "shops.yml").toPath();
+        if (Files.isRegularFile(legacy)) files.add(legacy);
+
+        if (files.isEmpty()) {
+            plugin.getLogger().warning("No shop files found in " + shopsFolder);
             return false;
         }
-        Arrays.sort(files);
 
         Map<Material, List<ESGUIItem>> map = new HashMap<>();
-        int[] stats = new int[2]; // [0] = priced items, [1] = skipped (custom/unknown material)
-        for (File file : files) {
-            YamlConfiguration yml = YamlConfiguration.loadConfiguration(file);
-
-            ConfigurationSection pages = yml.getConfigurationSection("pages");
-            if (pages != null) {
-                for (String pageKey : pages.getKeys(false)) {
-                    readItems(pages.getConfigurationSection(pageKey + ".items"), map, stats);
-                }
+        int[] stats = new int[3]; // [0] sellable, [1] buy-only, [2] skipped (custom or unknown material)
+        for (Path file : files) {
+            int before = stats[0] + stats[1];
+            readFile(file.toFile(), map, stats);
+            int found = stats[0] + stats[1] - before;
+            if (plugin.isDebug()) {
+                plugin.getLogger().info("  " + shopsFolder.getParent().relativize(file) + ": " + found + " priced items");
             }
-            // Rotating shops keep their items at the top level.
-            readItems(yml.getConfigurationSection("items"), map, stats);
         }
 
         Map<Material, List<ESGUIItem>> frozen = new HashMap<>();
@@ -87,12 +96,39 @@ public final class EconomyShopGUI {
             frozen.put(entry.getKey(), Collections.unmodifiableList(list));
         }
         this.prices = Collections.unmodifiableMap(frozen);
-        this.itemCount = stats[0];
+        this.itemCount = stats[0] + stats[1];
 
-        plugin.getLogger().info("EconomyShopGUI: loaded " + stats[0] + " sell prices for " + frozen.size()
-                + " materials from " + files.length + " shop files"
-                + (stats[1] > 0 ? " (" + stats[1] + " custom/unknown items skipped)" : "") + ".");
+        plugin.getLogger().info("EconomyShopGUI: " + files.size() + " shop files, " + stats[0] + " sell prices and "
+                + stats[1] + " buy-only prices for " + frozen.size() + " materials"
+                + (stats[2] > 0 ? " (" + stats[2] + " custom/unknown items skipped)" : "") + ".");
         return true;
+    }
+
+    private static boolean isYaml(Path path) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.endsWith(".yml") || name.endsWith(".yaml");
+    }
+
+    private void readFile(File file, Map<Material, List<ESGUIItem>> out, int[] stats) {
+        YamlConfiguration yml = YamlConfiguration.loadConfiguration(file);
+
+        readPages(yml.getConfigurationSection("pages"), out, stats);
+        // Rotating shops keep their items at the top level.
+        readItems(yml.getConfigurationSection("items"), out, stats);
+
+        // Old single-file layout: every top-level key is a shop with its own pages.
+        for (String key : yml.getKeys(false)) {
+            if (key.equals("pages") || key.equals("items")) continue;
+            ConfigurationSection shop = yml.getConfigurationSection(key);
+            if (shop != null) readPages(shop.getConfigurationSection("pages"), out, stats);
+        }
+    }
+
+    private void readPages(ConfigurationSection pages, Map<Material, List<ESGUIItem>> out, int[] stats) {
+        if (pages == null) return;
+        for (String pageKey : pages.getKeys(false)) {
+            readItems(pages.getConfigurationSection(pageKey + ".items"), out, stats);
+        }
     }
 
     private void readItems(ConfigurationSection items, Map<Material, List<ESGUIItem>> out, int[] stats) {
@@ -105,12 +141,13 @@ public final class EconomyShopGUI {
             String materialName = section.getString("material");
             if (materialName == null) continue;
 
-            double sell = readSell(section);
-            if (sell <= 0) continue;
+            double sell = readPrice(section, "sell", "sell-prices");
+            double buy = readPrice(section, "buy", "buy-prices");
+            if (sell <= 0 && buy <= 0) continue; // decoration / filler slot
 
             Material material = Material.matchMaterial(materialName.trim());
             if (material == null || material.isAir()) {
-                stats[1]++; // ItemsAdder / Oraxen / Nexo items and unknown names
+                stats[2]++; // ItemsAdder / Oraxen / Nexo items and unknown names
                 continue;
             }
 
@@ -133,7 +170,7 @@ public final class EconomyShopGUI {
                 }
             }
             if (!supported) {
-                stats[1]++;
+                stats[2]++;
                 continue;
             }
 
@@ -144,37 +181,48 @@ public final class EconomyShopGUI {
             int ominous = section.getInt("ominous-strength", 0);
 
             out.computeIfAbsent(material, k -> new ArrayList<>())
-                    .add(new ESGUIItem(material, sell, enchantments, ominous, potionTypes));
-            stats[0]++;
+                    .add(new ESGUIItem(material, sell, buy, enchantments, ominous, potionTypes));
+            if (sell > 0) stats[0]++;
+            else stats[1]++;
         }
     }
 
-    /** Price per single item, or -1 when the item cannot be sold. */
-    private static double readSell(ConfigurationSection section) {
-        double sell = -1;
-        if (section.isSet("sell")) {
-            sell = section.getDouble("sell", -1);
+    /** Price per single item, or -1 when there is none. */
+    private static double readPrice(ConfigurationSection section, String key, String listKey) {
+        double value = -1;
+        if (section.isSet(key)) {
+            value = section.getDouble(key, -1);
         }
 
         // EconomyShopGUI-Premium multi-economy format: "Vault::40"
-        if (sell <= 0) {
-            for (String entry : section.getStringList("sell-prices")) {
-                int idx = entry.lastIndexOf("::");
-                if (idx < 0) continue;
-                if (!entry.substring(0, idx).trim().equalsIgnoreCase("vault")) continue;
-                try {
-                    sell = Double.parseDouble(entry.substring(idx + 2).trim());
-                } catch (NumberFormatException ignored) {
-                    continue;
-                }
-                if (sell > 0) break;
-            }
+        if (value <= 0) {
+            value = fromPriceList(section.getStringList(listKey));
         }
-        if (sell <= 0) return -1;
+        if (value <= 0) return -1;
 
         // The configured price covers the whole stack-size, so convert it to a per-item price.
         int stackSize = Math.max(1, section.getInt("stack-size", 1));
-        return sell / stackSize;
+        return value / stackSize;
+    }
+
+    private static double fromPriceList(List<String> entries) {
+        double fallback = -1;
+        for (String entry : entries) {
+            int idx = entry.lastIndexOf("::");
+            if (idx < 0) continue;
+
+            double amount;
+            try {
+                amount = Double.parseDouble(entry.substring(idx + 2).trim());
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            if (amount <= 0) continue;
+
+            if (entry.substring(0, idx).trim().equalsIgnoreCase("vault")) return amount;
+            if (fallback <= 0) fallback = amount;
+        }
+        return fallback;
     }
 
     public boolean has(Material material) {
@@ -185,12 +233,16 @@ public final class EconomyShopGUI {
         return itemCount;
     }
 
-    public Double sellPrice(Material material, ItemMeta meta) {
+    /** The sell price if there is one, otherwise the buy price, otherwise null. */
+    public Price price(Material material, ItemMeta meta) {
         List<ESGUIItem> list = prices.get(material);
         if (list == null) return null;
 
         for (ESGUIItem item : list) {
-            if (matches(item, meta)) return item.sell();
+            if (item.sell() > 0 && matches(item, meta)) return new Price(item.sell(), Price.Kind.SELL);
+        }
+        for (ESGUIItem item : list) {
+            if (item.buy() > 0 && matches(item, meta)) return new Price(item.buy(), Price.Kind.BUY);
         }
         return null;
     }

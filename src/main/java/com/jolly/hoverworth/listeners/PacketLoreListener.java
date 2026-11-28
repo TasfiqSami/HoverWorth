@@ -91,8 +91,8 @@ public final class PacketLoreListener implements PacketListener {
         wrapper.setItem(updated);
         event.markForReEncode(true);
 
-        // Also write the lore onto the real items in the player's own inventory.
-        if (windowId == 0) {
+        // Also write the lore onto the real items in the player's own inventory (priced items only).
+        if (windowId == 0 && lore.isCandidate(SpigotConversionUtil.toBukkitItemMaterial(item.getType()))) {
             Player player = plugin.getServer().getPlayer(id);
             if (player != null) lore.scheduleRefresh(player, 2L);
         }
@@ -100,10 +100,10 @@ public final class PacketLoreListener implements PacketListener {
 
     private static ItemStack convert(LoreService lore, ItemStack packetItem) {
         Material material = SpigotConversionUtil.toBukkitItemMaterial(packetItem.getType());
-        if (!lore.isCandidate(material)) return packetItem;
+        if (!lore.wantsPacketLore(material)) return packetItem;
 
         org.bukkit.inventory.ItemStack bukkit = SpigotConversionUtil.toBukkitItemStack(packetItem);
-        org.bukkit.inventory.ItemStack updated = lore.apply(bukkit);
+        org.bukkit.inventory.ItemStack updated = lore.apply(bukkit, true);
         if (updated == bukkit) return packetItem;
 
         return SpigotConversionUtil.fromBukkitItemStack(updated);

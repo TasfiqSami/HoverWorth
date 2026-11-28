@@ -15,7 +15,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.Objects;
 
 public final class HoverWorth extends JavaPlugin {
-    private static final int CONFIG_VERSION = 2;
+    private static final int CONFIG_VERSION = 3;
     private static final int BSTATS_ID = 27893;
     private static final String LEGACY_LORE = "<white>Worth: <gold>{currency-symbol}{worth}<white>/pc";
 
