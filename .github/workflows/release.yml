@@ -3,6 +3,8 @@ name: Build and release
 on:
   push:
     branches: [ master ]
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
 
 permissions:
@@ -35,11 +37,23 @@ jobs:
           TAG="v${VERSION}"
           JAR="HoverWorth-${VERSION}-paper-26.3.jar"
           cp "target/HoverWorth-${VERSION}.jar" "$JAR"
+          cat > notes.md <<'EOF'
+          Paper 26.3 build of HoverWorth.
+
+          **Requirements**
+          - Paper 26.3 and Java 25
+          - The PacketEvents plugin, 2.14.0 or newer
+          - EconomyShopGUI or EconomyShopGUI-Premium is optional
+
+          **Updating**
+          Replace the old jar and restart. Your config.yml is upgraded automatically, and a new messages.yml is created.
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$JAR" --clobber
           else
             gh release create "$TAG" "$JAR" \
               --target "${{ github.sha }}" \
               --title "HoverWorth ${VERSION} (Paper 26.3)" \
-              --notes "Paper 26.3 build. Requires Java 25 and the PacketEvents plugin (2.14.0 or newer)."
+              --notes-file notes.md \
+              --latest
           fi

@@ -1,16 +1,22 @@
 name: HoverWorth
-version: '1.5.1'
+version: '${project.version}'
 main: com.jolly.hoverworth.HoverWorth
 api-version: '26.3'
 authors: [ Jolly ]
+description: Shows what every item is worth when you hover over it.
+website: https://github.com/TasfiqSami/HoverWorth
 folia-supported: true
 depend: [packetevents]
 softdepend: [EconomyShopGUI, EconomyShopGUI-Premium]
 commands:
+  hoverworth:
+    description: HoverWorth admin command
+    usage: /<command> [reload|info]
   hwreload:
-    usage: /hwreload
-    permission: hoverworth.reload
+    description: Reload HoverWorth (same as /hoverworth reload)
+    usage: /<command>
 
 permissions:
   hoverworth.reload:
+    description: Use /hoverworth and /hwreload
     default: op

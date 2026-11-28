@@ -1,8 +1,13 @@
-#To add materials, check ITEM ID column from https://minecraftitemids.com/types/material
-#Just follow the format below
+# Manual worth entries. Item names are the ITEM ID column from https://minecraftitemids.com/types/material
+#
+# worth        price per piece (shown in the lore line)
+# description  optional extra line under the worth, MiniMessage supported
+#
+# Prices from EconomyShopGUI win over this file. Entries here fill in everything the shop does not sell,
+# and this is the only place item descriptions come from.
 
 DIAMOND:
   worth: 40
-  description: "<italic><gray>These diamonds were mined from the depths of the world"
+  description: "<italic><#9FB4C7>These diamonds were mined from the depths of the world</#9FB4C7></italic>"
 EXPERIENCE_BOTTLE:
   worth: 10

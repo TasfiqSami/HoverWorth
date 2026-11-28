@@ -11,7 +11,7 @@ public class WorthFile {
 
     private final JavaPlugin plugin;
     private File file;
-    private FileConfiguration config;
+    private volatile FileConfiguration config;
 
     public WorthFile(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -37,8 +37,7 @@ public class WorthFile {
         try {
             config.save(file);
         } catch (IOException e) {
-            plugin.getLogger().severe("Could not save worth.yml!");
-            e.printStackTrace();
+            plugin.getLogger().severe("Could not save worth.yml: " + e.getMessage());
         }
     }
 

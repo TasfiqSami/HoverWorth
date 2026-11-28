@@ -3,186 +3,246 @@ package com.jolly.hoverworth.integrations;
 import com.jolly.hoverworth.HoverWorth;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.OminousBottleMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionType;
 
 import java.io.File;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
-public class EconomyShopGUI {
-    public Map<Material, List<ESGUIItem>> esguiWorths = new HashMap<>();
-    private static HoverWorth plugin;
+/**
+ * Reads sell prices from EconomyShopGUI / EconomyShopGUI-Premium shop files.
+ * The result is an immutable snapshot, so it is safe to read from any thread.
+ */
+public final class EconomyShopGUI {
+    private static final String[] PLUGIN_NAMES = {"EconomyShopGUI-Premium", "EconomyShopGUI"};
+
+    public record ESGUIItem(Material material, double sell, Map<String, Integer> enchantments,
+                            int ominousStrength, List<String> potionTypes) {
+        int specificity() {
+            return enchantments.size() * 2 + (potionTypes.isEmpty() ? 0 : 1) + (ominousStrength > 0 ? 1 : 0);
+        }
+    }
+
+    private final HoverWorth plugin;
+    private volatile Map<Material, List<ESGUIItem>> prices = Map.of();
+    private volatile int itemCount = 0;
 
     public EconomyShopGUI(HoverWorth plugin) {
-        EconomyShopGUI.plugin = plugin;
+        this.plugin = plugin;
     }
 
-    public void loadESGUI() {
-        Plugin shopPlugin = Bukkit.getPluginManager().getPlugin("EconomyShopGUI-Premium");
-        if (shopPlugin == null) shopPlugin = Bukkit.getPluginManager().getPlugin("EconomyShopGUI");
-        if (shopPlugin == null) {
-            plugin.getLogger().warning("EconomyShopGUI integration is on, but EconomyShopGUI was not found.");
-            return;
+    /** @return false if EconomyShopGUI was not found or has no shop files. */
+    public boolean load() {
+        Plugin shop = null;
+        for (String name : PLUGIN_NAMES) {
+            shop = Bukkit.getPluginManager().getPlugin(name);
+            if (shop != null) break;
+        }
+        if (shop == null) {
+            plugin.getLogger().warning("EconomyShopGUI integration is enabled, but EconomyShopGUI is not installed.");
+            return false;
         }
 
-        File shopFolder = new File(shopPlugin.getDataFolder(), "shops");
-        if (!shopFolder.exists()) return;
+        File folder = new File(shop.getDataFolder(), "shops");
+        File[] files = folder.listFiles((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".yml"));
+        if (files == null || files.length == 0) {
+            plugin.getLogger().warning("No shop files found in " + folder.getPath());
+            return false;
+        }
+        Arrays.sort(files);
 
-        for (File file : Objects.requireNonNull(shopFolder.listFiles((dir, name) -> name.endsWith(".yml")))) {
+        Map<Material, List<ESGUIItem>> map = new HashMap<>();
+        int[] stats = new int[2]; // [0] = priced items, [1] = skipped (custom/unknown material)
+        for (File file : files) {
             YamlConfiguration yml = YamlConfiguration.loadConfiguration(file);
+
             ConfigurationSection pages = yml.getConfigurationSection("pages");
-            if (pages == null) continue;
-
-            for (String pageKey : pages.getKeys(false)) {
-                ConfigurationSection items = pages.getConfigurationSection(pageKey + ".items");
-                if (items == null) continue;
-
-                for (String slotKey : items.getKeys(false)) {
-                    String matStr = yml.getString("pages." + pageKey + ".items." + slotKey + ".material");
-                    if (matStr == null) continue;
-
-                    Material material = Material.matchMaterial(matStr);
-                    if (material == null) continue;
-
-                    String sellPath = "pages." + pageKey + ".items." + slotKey + ".sell";
-                    if (!yml.contains(sellPath)) continue;
-
-                    double sell = yml.getDouble(sellPath, 0.0);
-                    if (sell <= 0.0) continue;
-
-                    Map<String, Integer> enchants = new HashMap<>();
-                    String enchPath = "pages." + pageKey + ".items." + slotKey + ".enchantments";
-                    if (yml.contains(enchPath)) {
-                        for (String e : yml.getStringList(enchPath)) {
-                            String[] parts = e.split(":");
-                            if (parts.length == 2) {
-                                try {
-                                    enchants.put(parts[0].trim(), Integer.parseInt(parts[1].trim()));
-                                } catch (NumberFormatException ignored) {}
-                            }
-                        }
-                    }
-
-                    int ominousStrength = yml.getInt("pages." + pageKey + ".items." + slotKey + ".ominous-strength", 0);
-                    List<String> potionTypes = yml.getStringList("pages." + pageKey + ".items." + slotKey + ".potiontypes");
-                    ESGUIItem esguiItem = new ESGUIItem(material, sell, enchants, ominousStrength, potionTypes);
-
-                    esguiWorths.computeIfAbsent(material, k -> new ArrayList<>()).add(esguiItem);
-
-                    for (List<ESGUIItem> list : esguiWorths.values()) {
-                        list.sort((a, b) -> Integer.compare(b.enchantments.size(), a.enchantments.size()));
-                    }
+            if (pages != null) {
+                for (String pageKey : pages.getKeys(false)) {
+                    readItems(pages.getConfigurationSection(pageKey + ".items"), map, stats);
                 }
             }
+            // Rotating shops keep their items at the top level.
+            readItems(yml.getConfigurationSection("items"), map, stats);
         }
+
+        Map<Material, List<ESGUIItem>> frozen = new HashMap<>();
+        for (Map.Entry<Material, List<ESGUIItem>> entry : map.entrySet()) {
+            List<ESGUIItem> list = new ArrayList<>(entry.getValue());
+            list.sort(Comparator.comparingInt(ESGUIItem::specificity).reversed());
+            frozen.put(entry.getKey(), Collections.unmodifiableList(list));
+        }
+        this.prices = Collections.unmodifiableMap(frozen);
+        this.itemCount = stats[0];
+
+        plugin.getLogger().info("EconomyShopGUI: loaded " + stats[0] + " sell prices for " + frozen.size()
+                + " materials from " + files.length + " shop files"
+                + (stats[1] > 0 ? " (" + stats[1] + " custom/unknown items skipped)" : "") + ".");
+        return true;
     }
 
+    private void readItems(ConfigurationSection items, Map<Material, List<ESGUIItem>> out, int[] stats) {
+        if (items == null) return;
 
-    public static class ESGUIItem {
-        public Material material;
-        public double sell;
-        public Map<String, Integer> enchantments;
-        public int ominousStrength;
-        public List<String> potionTypes;
+        for (String key : items.getKeys(false)) {
+            ConfigurationSection section = items.getConfigurationSection(key);
+            if (section == null) continue;
 
-        public ESGUIItem(Material material, double sell, Map<String, Integer> enchantments, int ominousStrength, List<String> potionTypes) {
-            this.material = material;
-            this.sell = sell;
-            this.enchantments = enchantments != null ? enchantments : new HashMap<>();
-            this.ominousStrength = ominousStrength;
-            this.potionTypes = potionTypes != null ? potionTypes : new ArrayList<>();
-        }
-    }
+            String materialName = section.getString("material");
+            if (materialName == null) continue;
 
-    public Double getESGUIItemWorth(Material item, ItemMeta meta) {
-        List<EconomyShopGUI.ESGUIItem> itemList = esguiWorths.get(item);
-        if (itemList == null) return null;
+            double sell = readSell(section);
+            if (sell <= 0) continue;
 
-        Map<Enchantment, Integer> itemEnchants;
-        if (meta instanceof EnchantmentStorageMeta storageMeta) {
-            itemEnchants = storageMeta.getStoredEnchants();
-        } else {
-            itemEnchants = meta.getEnchants();
-        }
-
-        for (EconomyShopGUI.ESGUIItem esguiItem : itemList) {
-            boolean matches = true;
-
-            if (!esguiItem.enchantments.isEmpty()) {
-                for (Map.Entry<String, Integer> required : esguiItem.enchantments.entrySet()) {
-                    boolean hasEnch = itemEnchants.entrySet().stream().anyMatch(e ->
-                            e.getKey().getKey().getKey().equalsIgnoreCase(required.getKey())
-                                    && e.getValue() == required.getValue()
-                    );
-                    if (!hasEnch) {
-                        matches = false;
-                        break;
-                    }
-                }
-                if (matches && itemEnchants.size() != esguiItem.enchantments.size()) {
-                    matches = false;
-                }
+            Material material = Material.matchMaterial(materialName.trim());
+            if (material == null || material.isAir()) {
+                stats[1]++; // ItemsAdder / Oraxen / Nexo items and unknown names
+                continue;
             }
 
-            if (matches && item == Material.OMINOUS_BOTTLE && esguiItem.ominousStrength > 0) {
-                int actualStrength = -1;
+            Map<String, Integer> enchantments = new HashMap<>();
+            boolean supported = true;
+            for (String raw : section.getStringList("enchantments")) {
+                String[] parts = raw.trim().split(":");
                 try {
-                    Method getStrength = meta.getClass().getDeclaredMethod("getAmplifier");
-                    getStrength.setAccessible(true);
-                    Object result = getStrength.invoke(meta);
-                    if (result instanceof Integer i) actualStrength = i;
-                } catch (InvocationTargetException e) {
-                    actualStrength = 0;
-                } catch (Exception ignored) {}
-                if (actualStrength + 1 != esguiItem.ominousStrength) matches = false;
-            }
-
-            if (matches && (item == Material.POTION || item == Material.SPLASH_POTION ||
-                    item == Material.LINGERING_POTION || item == Material.TIPPED_ARROW)) {
-
-                if (!esguiItem.potionTypes.isEmpty() && meta instanceof PotionMeta potionMeta) {
-                    List<String> potionTypes = esguiItem.potionTypes;
-
-                    boolean potionMatch = false;
-
-                    String key = Objects.requireNonNull(potionMeta.getBasePotionType()).name().toUpperCase();
-
-                    for (PotionEffect effect : potionMeta.getBasePotionType().getPotionEffects()) {
-                        int amp = effect.getAmplifier();
-                        int dur = effect.getDuration();
-                        if (plugin.debug) plugin.getLogger().info("Name: " + key + " Amplifier: " + amp + " Duration: " + dur);
-
-                        if (potionTypes.stream().anyMatch(t -> {
-                            if (plugin.debug) plugin.getLogger().info("Type: " + t + " Match: " + key);
-                            return t.equalsIgnoreCase(key);
-                        }
-                        )) {
-                            potionMatch = true;
-                            break;
-                        }
+                    if (parts.length == 1) {
+                        enchantments.put(parts[0].trim().toLowerCase(Locale.ROOT), 1);
+                    } else if (parts.length == 2) {
+                        enchantments.put(parts[0].trim().toLowerCase(Locale.ROOT), Integer.parseInt(parts[1].trim()));
+                    } else if (parts.length == 3 && parts[0].trim().equalsIgnoreCase("minecraft")) {
+                        enchantments.put(parts[1].trim().toLowerCase(Locale.ROOT), Integer.parseInt(parts[2].trim()));
+                    } else {
+                        supported = false; // external enchantment plugins cannot be matched
                     }
-
-                    if (!potionMatch) matches = false;
+                } catch (NumberFormatException e) {
+                    supported = false;
                 }
             }
-
-
-            if (matches) {
-                if (plugin.debug) plugin.getLogger().info(esguiItem.material + " -> " + esguiItem.sell);
-                return esguiItem.sell;
+            if (!supported) {
+                stats[1]++;
+                continue;
             }
+
+            List<String> potionTypes = new ArrayList<>();
+            for (String type : section.getStringList("potiontypes")) {
+                potionTypes.add(type.trim());
+            }
+            int ominous = section.getInt("ominous-strength", 0);
+
+            out.computeIfAbsent(material, k -> new ArrayList<>())
+                    .add(new ESGUIItem(material, sell, enchantments, ominous, potionTypes));
+            stats[0]++;
+        }
+    }
+
+    /** Price per single item, or -1 when the item cannot be sold. */
+    private static double readSell(ConfigurationSection section) {
+        double sell = -1;
+        if (section.isSet("sell")) {
+            sell = section.getDouble("sell", -1);
         }
 
+        // EconomyShopGUI-Premium multi-economy format: "Vault::40"
+        if (sell <= 0) {
+            for (String entry : section.getStringList("sell-prices")) {
+                int idx = entry.lastIndexOf("::");
+                if (idx < 0) continue;
+                if (!entry.substring(0, idx).trim().equalsIgnoreCase("vault")) continue;
+                try {
+                    sell = Double.parseDouble(entry.substring(idx + 2).trim());
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                if (sell > 0) break;
+            }
+        }
+        if (sell <= 0) return -1;
+
+        // The configured price covers the whole stack-size, so convert it to a per-item price.
+        int stackSize = Math.max(1, section.getInt("stack-size", 1));
+        return sell / stackSize;
+    }
+
+    public boolean has(Material material) {
+        return prices.containsKey(material);
+    }
+
+    public int itemCount() {
+        return itemCount;
+    }
+
+    public Double sellPrice(Material material, ItemMeta meta) {
+        List<ESGUIItem> list = prices.get(material);
+        if (list == null) return null;
+
+        for (ESGUIItem item : list) {
+            if (matches(item, meta)) return item.sell();
+        }
         return null;
     }
 
-}
+    private static boolean matches(ESGUIItem item, ItemMeta meta) {
+        if (!item.enchantments().isEmpty()) {
+            Map<Enchantment, Integer> have = meta instanceof EnchantmentStorageMeta storage
+                    ? storage.getStoredEnchants()
+                    : meta.getEnchants();
+            if (have.size() != item.enchantments().size()) return false;
 
+            for (Map.Entry<String, Integer> required : item.enchantments().entrySet()) {
+                boolean found = false;
+                for (Map.Entry<Enchantment, Integer> present : have.entrySet()) {
+                    if (present.getKey().getKey().getKey().equalsIgnoreCase(required.getKey())
+                            && present.getValue().intValue() == required.getValue().intValue()) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) return false;
+            }
+        }
+
+        if (item.ominousStrength() > 0 && item.material() == Material.OMINOUS_BOTTLE) {
+            int amplifier = 0;
+            if (meta instanceof OminousBottleMeta bottle) {
+                try {
+                    amplifier = bottle.getAmplifier();
+                } catch (RuntimeException ignored) {
+                    // no amplifier set: treat as the default strength
+                }
+            }
+            if (amplifier + 1 != item.ominousStrength()) return false;
+        }
+
+        if (!item.potionTypes().isEmpty()) {
+            if (!(meta instanceof PotionMeta potion)) return false;
+            PotionType base = potion.getBasePotionType();
+            if (base == null) return false;
+
+            String name = base.name();
+            boolean found = false;
+            for (String type : item.potionTypes()) {
+                if (type.equalsIgnoreCase(name)) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+        }
+
+        return true;
+    }
+}

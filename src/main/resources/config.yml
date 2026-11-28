@@ -1,10 +1,24 @@
+# HoverWorth configuration
+# Texts use MiniMessage: https://docs.advntr.dev/minimessage/format.html
+# Hex colours (<#RRGGBB>) and gradients (<gradient:#start:#end>) work everywhere.
+config-version: 2
+
+# Logs extra information while the plugin works.
 debug: false
 
 settings:
   currency-symbol: "$"
-  lore-message: "<white>Worth: <gold>{currency-symbol}{worth}<white>/pc"
-  #----------Shop Integration for worth------------
-  #all integrations will still read the item's description from worth.yml
-  #available options: EconomyShopGUI (will read all shops and their sell values)
-  #none (will use worth.yml for prices)
-  integration: "none"
+
+  # The line shown under the item name.
+  # Placeholders: {currency-symbol}, {worth}
+  lore-message: "<gradient:#FFD86B:#FF9A3C>✦ Worth</gradient> <#6B7089>»</#6B7089> <#6EF3C5>{currency-symbol}{worth}</#6EF3C5> <#6B7089>per piece</#6B7089>"
+
+  # How numbers are written. "#,##0.##" gives 1,250 or 2.5. Use "#,##0.00" for always two decimals.
+  number-format: "#,##0.##"
+
+  # Where prices come from:
+  #   auto            use EconomyShopGUI (or EconomyShopGUI-Premium) when installed, otherwise worth.yml
+  #   EconomyShopGUI  always read the EconomyShopGUI shop files
+  #   none            only use worth.yml
+  # worth.yml is always used as a fallback, and it is the only source of item descriptions.
+  integration: "auto"
