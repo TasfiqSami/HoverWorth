@@ -16,7 +16,7 @@ Shows what every item is worth when you hover over it. Prices come from your Eco
 
 | `settings.integration` | Behaviour |
 | --- | --- |
-| `auto` (default) | Reads EconomyShopGUI when installed, otherwise UltimateShop when installed, then uses `worth.yml` |
+| `auto` (default) | Reads UltimateShop when installed, otherwise EconomyShopGUI, then uses `worth.yml` |
 | `EconomyShopGUI` | Always reads the EconomyShopGUI shop files |
 | `UltimateShop` | Always reads UltimateShop shop files and shared prices |
 | `none` | Only `worth.yml` |

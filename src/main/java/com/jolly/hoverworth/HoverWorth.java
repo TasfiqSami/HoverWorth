@@ -101,9 +101,8 @@ public final class HoverWorth extends JavaPlugin {
                     + "'. Use auto, EconomyShopGUI, UltimateShop, or none.");
             return;
         }
-        if (auto && !isEconomyShopGUIInstalled()
-                && Bukkit.getPluginManager().getPlugin("UltimateShop") != null) {
-            loadUltimateShopIntegration();
+        if (auto && Bukkit.getPluginManager().getPlugin("UltimateShop") != null
+                && loadUltimateShopIntegration()) {
             return;
         }
 
@@ -114,16 +113,12 @@ public final class HoverWorth extends JavaPlugin {
         integrationName = "EconomyShopGUI";
     }
 
-    private boolean isEconomyShopGUIInstalled() {
-        return Bukkit.getPluginManager().getPlugin("EconomyShopGUI-Premium") != null
-                || Bukkit.getPluginManager().getPlugin("EconomyShopGUI") != null;
-    }
-
-    private void loadUltimateShopIntegration() {
+    private boolean loadUltimateShopIntegration() {
         UltimateShopIntegration shop = new UltimateShopIntegration(this);
-        if (!shop.load()) return;
+        if (!shop.load()) return false;
         worths.setShop(shop);
         integrationName = "UltimateShop";
+        return true;
     }
 
     /** Brings configs from older versions up to date without touching the owner's own values. */
