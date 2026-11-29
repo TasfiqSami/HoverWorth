@@ -31,7 +31,7 @@ import java.util.stream.Stream;
  * Reads prices from EconomyShopGUI / EconomyShopGUI-Premium shop files (including sub folders).
  * The result is an immutable snapshot, so it is safe to read from any thread.
  */
-public final class EconomyShopGUI {
+public final class EconomyShopGUI implements PriceProvider {
     private static final String[] PLUGIN_NAMES = {"EconomyShopGUI-Premium", "EconomyShopGUI"};
 
     public record ESGUIItem(Material material, double sell, double buy, Map<String, Integer> enchantments,

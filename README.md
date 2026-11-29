@@ -16,14 +16,14 @@ Shows what every item is worth when you hover over it. Prices come from your Eco
 
 | `settings.integration` | Behaviour |
 | --- | --- |
-| `auto` (default) | Reads the EconomyShopGUI shop files when the plugin is installed, otherwise uses `worth.yml` |
+| `auto` (default) | Reads EconomyShopGUI when installed, otherwise UltimateShop when installed, then uses `worth.yml` |
 | `EconomyShopGUI` | Always reads the EconomyShopGUI shop files |
+| `UltimateShop` | Always reads UltimateShop shop files and shared prices |
 | `none` | Only `worth.yml` |
 
 `worth.yml` is always used as a fallback for items the shop does not sell, and it is the only source of item descriptions.
 
-From the shop files HoverWorth reads `sell`, the Premium `sell-prices` list (Vault entries), `stack-size`, enchantments, potion types and ominous bottle strength, on normal and rotating shops.
-Items that use ItemsAdder, Oraxen or Nexo materials are skipped.
+From EconomyShopGUI files HoverWorth reads `sell`, the Premium `sell-prices` list (Vault entries), `stack-size`, enchantments, potion types and ominous bottle strength, on normal and rotating shops. From UltimateShop it reads vanilla products under `shops/*.yml`, resolves `shared_prices/*.yml`, prefers Vault prices, and displays each item's sell price (or buy price when no sell price is configured). Custom-hook products without a vanilla material are skipped.
 
 ## The lore line
 

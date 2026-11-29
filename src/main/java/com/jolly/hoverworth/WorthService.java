@@ -1,6 +1,6 @@
 package com.jolly.hoverworth;
 
-import com.jolly.hoverworth.integrations.EconomyShopGUI;
+import com.jolly.hoverworth.integrations.PriceProvider;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -20,13 +20,13 @@ public final class WorthService {
 
     private final HoverWorth plugin;
     private volatile Map<Material, Entry> manual = Map.of();
-    private volatile EconomyShopGUI shop;
+    private volatile PriceProvider shop;
 
     public WorthService(HoverWorth plugin) {
         this.plugin = plugin;
     }
 
-    public void setShop(EconomyShopGUI shop) {
+    public void setShop(PriceProvider shop) {
         this.shop = shop;
     }
 
@@ -50,12 +50,12 @@ public final class WorthService {
 
     /** True if this material can have a price (from the shop or worth.yml). */
     public boolean hasEntry(Material material) {
-        EconomyShopGUI current = shop;
+        PriceProvider current = shop;
         return manual.containsKey(material) || (current != null && current.has(material));
     }
 
     public Price lookup(Material material, ItemMeta meta) {
-        EconomyShopGUI current = shop;
+        PriceProvider current = shop;
         Price shopPrice = current != null ? current.price(material, meta) : null;
         if (shopPrice != null && shopPrice.kind() == Price.Kind.SELL) return shopPrice;
 
@@ -75,7 +75,7 @@ public final class WorthService {
     }
 
     public int shopCount() {
-        EconomyShopGUI current = shop;
+        PriceProvider current = shop;
         return current != null ? current.itemCount() : 0;
     }
 }

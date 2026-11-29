@@ -7,7 +7,7 @@ description: Shows what every item is worth when you hover over it.
 website: https://github.com/TasfiqSami/HoverWorth
 folia-supported: true
 depend: [packetevents]
-softdepend: [EconomyShopGUI, EconomyShopGUI-Premium]
+softdepend: [EconomyShopGUI, EconomyShopGUI-Premium, UltimateShop]
 commands:
   hoverworth:
     description: HoverWorth admin command

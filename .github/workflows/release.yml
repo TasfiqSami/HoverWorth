@@ -43,7 +43,7 @@ jobs:
           **Requirements**
           - Paper 26.3 and Java 25
           - The PacketEvents plugin, 2.14.0 or newer
-          - EconomyShopGUI or EconomyShopGUI-Premium is optional
+          - EconomyShopGUI, EconomyShopGUI-Premium, and UltimateShop are optional price sources
 
           **Updating**
           Replace the old jar and restart. Your config.yml is upgraded automatically, and a new messages.yml is created.

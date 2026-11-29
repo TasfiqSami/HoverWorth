@@ -26,8 +26,9 @@ settings:
   number-format: "#,##0.##"
 
   # Where prices come from:
-  #   auto            use EconomyShopGUI (or EconomyShopGUI-Premium) when installed, otherwise worth.yml
-  #   EconomyShopGUI  always read the EconomyShopGUI shop files
+  #   auto            use EconomyShopGUI when installed; otherwise UltimateShop if installed, then worth.yml
+  #   EconomyShopGUI  always read EconomyShopGUI shop files
+  #   UltimateShop    always read UltimateShop shop files
   #   none            only use worth.yml
   # worth.yml is always used as a fallback, and it is the only source of item descriptions.
   integration: "auto"

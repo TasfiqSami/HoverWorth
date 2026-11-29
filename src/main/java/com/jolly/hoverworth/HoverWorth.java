@@ -5,8 +5,10 @@ import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.jolly.hoverworth.commands.HoverWorthCommand;
 import com.jolly.hoverworth.integrations.EconomyShopGUI;
+import com.jolly.hoverworth.integrations.UltimateShopIntegration;
 import com.jolly.hoverworth.listeners.ItemListener;
 import com.jolly.hoverworth.listeners.PacketLoreListener;
+import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -83,19 +85,45 @@ public final class HoverWorth extends JavaPlugin {
 
     private void loadIntegration() {
         String mode = getConfig().getString("settings.integration", "auto").trim();
-        boolean wanted = mode.equalsIgnoreCase("auto")
-                || mode.equalsIgnoreCase("EconomyShopGUI")
-                || mode.equalsIgnoreCase("EconomyShopGUI-Premium");
-
         worths.setShop(null);
         integrationName = "none";
-        if (!wanted) return;
+        if (mode.equalsIgnoreCase("none")) return;
+        if (mode.equalsIgnoreCase("UltimateShop")) {
+            loadUltimateShopIntegration();
+            return;
+        }
+
+        boolean auto = mode.equalsIgnoreCase("auto");
+        boolean economyShopGui = mode.equalsIgnoreCase("EconomyShopGUI")
+                || mode.equalsIgnoreCase("EconomyShopGUI-Premium");
+        if (!auto && !economyShopGui) {
+            getLogger().warning("Unknown settings.integration '" + mode
+                    + "'. Use auto, EconomyShopGUI, UltimateShop, or none.");
+            return;
+        }
+        if (auto && !isEconomyShopGUIInstalled()
+                && Bukkit.getPluginManager().getPlugin("UltimateShop") != null) {
+            loadUltimateShopIntegration();
+            return;
+        }
 
         EconomyShopGUI shop = new EconomyShopGUI(this);
         if (!shop.load()) return;
 
         worths.setShop(shop);
         integrationName = "EconomyShopGUI";
+    }
+
+    private boolean isEconomyShopGUIInstalled() {
+        return Bukkit.getPluginManager().getPlugin("EconomyShopGUI-Premium") != null
+                || Bukkit.getPluginManager().getPlugin("EconomyShopGUI") != null;
+    }
+
+    private void loadUltimateShopIntegration() {
+        UltimateShopIntegration shop = new UltimateShopIntegration(this);
+        if (!shop.load()) return;
+        worths.setShop(shop);
+        integrationName = "UltimateShop";
     }
 
     /** Brings configs from older versions up to date without touching the owner's own values. */
